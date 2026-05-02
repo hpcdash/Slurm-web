@@ -9,13 +9,14 @@ import { config, RouterLinkStub } from '@vue/test-utils'
 import { createRouterMock, injectRouterMock } from 'vue-router-mock'
 import type { RouterMock } from 'vue-router-mock'
 
-export function init_plugins(): RouterMock {
+export function init_plugins(auth_method = 'ldap'): RouterMock {
   config.global.plugins = [
     [
       runtimeConfiguration,
       {
         api_server: 'http://localhost',
-        authentication: true
+        authentication: true,
+        auth_method
       }
     ],
     httpPlugin,

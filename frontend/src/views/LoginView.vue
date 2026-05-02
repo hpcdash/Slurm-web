@@ -7,10 +7,11 @@
 -->
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import type { Ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useRuntimeStore } from '@/stores/runtime'
+import { useRuntimeConfiguration } from '@/plugins/runtimeConfiguration'
 import { useGatewayAPI } from '@/composables/GatewayAPI'
 import { AuthenticationError } from '@/composables/HTTPErrors'
 import LoginServiceMessage from '@/components/login/LoginServiceMessage.vue'
@@ -26,6 +27,7 @@ const shakeLoginButton: Ref<boolean> = ref(false)
 
 const authStore = useAuthStore()
 const runtimeStore = useRuntimeStore()
+const runtimeConfiguration = useRuntimeConfiguration()
 
 function reportAuthenticationError(message: string) {
   runtimeStore.reportError(`Authentication error: ${message}`)
@@ -63,6 +65,26 @@ async function submitLogin() {
     }
   }
 }
+
+async function submitOidcLogin() {
+  try {
+    disableSubmission.value = true
+    const response = await gateway.oidcLogin()
+    authStore.login(response.token, response.login, response.fullname, response.groups)
+  } catch (error) {
+    if (error instanceof AuthenticationError) {
+      reportAuthenticationError(error.message)
+    } else if (error instanceof Error) {
+      runtimeStore.reportError(`Other error: ${error.message}`)
+    }
+  }
+}
+
+onMounted(() => {
+  if (runtimeConfiguration.auth_method == 'oidc') {
+    submitOidcLogin()
+  }
+})
 </script>
 
 <template>
@@ -74,7 +96,12 @@ async function submitLogin() {
         >
           <div class="space-y-4 p-6 sm:p-8 md:space-y-6">
             <img src="/logo/slurm-web_logo.png" class="m-auto mb-8" />
-            <form class="space-y-4 md:space-y-6" action="#" @submit.prevent="submitLogin">
+            <form
+              v-if="runtimeConfiguration.auth_method != 'oidc'"
+              class="space-y-4 md:space-y-6"
+              action="#"
+              @submit.prevent="submitLogin"
+            >
               <div>
                 <label
                   for="user"
@@ -138,6 +165,40 @@ async function submitLogin() {
                 <template v-else> Sign in </template>
               </button>
             </form>
+            <div v-else class="space-y-4 md:space-y-6">
+              <button
+                type="button"
+                :disabled="disableSubmission"
+                class="focus:ring-primary-300 dark:bg-primary-600 dark:hover:bg-primary-700 dark:focus:ring-primary-800 w-full rounded-lg bg-slurmweb px-5 py-2.5 text-sm font-medium text-white hover:bg-slurmweb-dark focus:outline-none focus:ring-4 disabled:bg-slate-300"
+                :class="{ 'animate-horizontal-shake': shakeLoginButton }"
+                @click="submitOidcLogin"
+              >
+                <template v-if="disableSubmission">
+                  <svg
+                    class="mx-2 -ml-2 inline-block h-4 w-4 animate-spin text-white"
+                    xmlns="http://www.w3.org/2000/svg"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                  >
+                    <circle
+                      class="opacity-25"
+                      cx="12"
+                      cy="12"
+                      r="10"
+                      stroke="currentColor"
+                      stroke-width="4"
+                    ></circle>
+                    <path
+                      class="opacity-75"
+                      fill="currentColor"
+                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                    ></path>
+                  </svg>
+                  Authenticating
+                </template>
+                <template v-else> Sign in with OpenID Connect </template>
+              </button>
+            </div>
           </div>
         </div>
         <LoginServiceMessage />
