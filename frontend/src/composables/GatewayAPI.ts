@@ -52,6 +52,16 @@ interface GatewayAnonymousLoginResponse {
   token: string
 }
 
+interface GatewayOIDCAuthorizeResponse {
+  authorization_url: string
+  state: string
+}
+
+interface GatewayOIDCCallbackResponse extends UserDescription {
+  token: string
+  groups: string[]
+}
+
 export interface ClusterVersions {
   slurm: string
   api: string
@@ -864,6 +874,28 @@ export function useGatewayAPI() {
     }
   }
 
+  async function oidcAuthorize(): Promise<GatewayOIDCAuthorizeResponse> {
+    return (await restAPI.get('/login/oidc', false)) as GatewayOIDCAuthorizeResponse
+  }
+
+  async function oidcCallback(
+    code: string,
+    state: string
+  ): Promise<GatewayOIDCCallbackResponse> {
+    try {
+      return (await restAPI.post(
+        '/login/oidc/callback',
+        { code, state },
+        false
+      )) as GatewayOIDCCallbackResponse
+    } catch (error) {
+      if (error instanceof APIServerError && error.status == 401) {
+        throw new AuthenticationError(error.message)
+      }
+      throw error
+    }
+  }
+
   async function message_login(): Promise<string> {
     return await restAPI.get<string>('/messages/login', false)
   }
@@ -1048,6 +1080,8 @@ export function useGatewayAPI() {
   return {
     login,
     anonymousLogin,
+    oidcAuthorize,
+    oidcCallback,
     message_login,
     clusters,
     users,

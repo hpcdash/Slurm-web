@@ -33,6 +33,7 @@ import AccountView from '@/views/AccountView.vue'
 import UserView from '@/views/UserView.vue'
 import JobsStatusBadges from '@/views/tests/JobsStatusBadges.vue'
 import NodesStatusBadges from '@/views/tests/NodesStatusBadges.vue'
+import OIDCCallbackView from '@/views/OIDCCallbackView.vue'
 import NotFoundView from '@/views/NotFoundView.vue'
 
 const router = createRouter({
@@ -53,6 +54,11 @@ const router = createRouter({
       path: '/anonymous',
       name: 'anonymous',
       component: AnonymousView
+    },
+    {
+      path: '/oidc/callback',
+      name: 'oidc-callback',
+      component: OIDCCallbackView
     },
     {
       path: '/clusters',
@@ -206,6 +212,7 @@ router.beforeEach(async (to, from) => {
     '/login',
     '/signout',
     '/anonymous',
+    '/oidc/callback',
     '/tests/jobs-status-badges',
     '/tests/nodes-status-badges'
   ]
