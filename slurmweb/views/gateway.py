@@ -6,6 +6,8 @@
 
 import json
 import logging
+import secrets
+import time
 from functools import wraps
 import asyncio
 
@@ -16,6 +18,8 @@ from rfl.web.tokens import check_jwt
 from rfl.authentication.user import AnonymousUser
 from rfl.authentication.errors import LDAPAuthenticationError
 from rfl.core.asyncio import asyncio_run
+
+from ..apps.oidc import OIDCAuthenticationError
 
 from ..markdown import render_html
 from ..version import get_version
@@ -91,6 +95,68 @@ def anonymous():
     return jsonify(
         result="Successful anonymous access",
         token=token,
+    )
+
+
+_OIDC_STATE_TTL = 600  # 10 minutes
+
+
+def _cleanup_oidc_states():
+    """Remove OIDC states older than _OIDC_STATE_TTL from the app store."""
+    cutoff = time.time() - _OIDC_STATE_TTL
+    expired = [s for s, ts in current_app._oidc_states.items() if ts < cutoff]
+    for s in expired:
+        del current_app._oidc_states[s]
+
+
+def login_oidc():
+    """Return the OIDC provider authorization URL and store the state."""
+    if not current_app.settings.authentication.enabled:
+        abort(500, "Authentication is disabled")
+    if current_app.settings.authentication.method != "oidc":
+        abort(500, "OIDC authentication is not configured")
+    state = secrets.token_urlsafe(32)
+    try:
+        authorization_url = current_app.authentifier.authorization_url(state)
+    except OIDCAuthenticationError as err:
+        logger.error("OIDC provider discovery error: %s", str(err))
+        abort(500, str(err))
+    current_app._oidc_states[state] = time.time()
+    _cleanup_oidc_states()
+    return jsonify(authorization_url=authorization_url, state=state)
+
+
+def login_oidc_callback():
+    """Exchange the authorization code for a Slurm-web JWT."""
+    if not current_app.settings.authentication.enabled:
+        abort(500, "Authentication is disabled")
+    if current_app.settings.authentication.method != "oidc":
+        abort(500, "OIDC authentication is not configured")
+    data = json.loads(request.data)
+    code = data.get("code")
+    state = data.get("state")
+    if not code or not state:
+        abort(400, "Missing code or state parameter")
+    # Validate and consume the state to prevent replay
+    if state not in current_app._oidc_states:
+        logger.warning("OIDC callback received with invalid or expired state")
+        abort(401, "Invalid or expired OIDC state")
+    del current_app._oidc_states[state]
+    try:
+        user = current_app.authentifier.authenticate(code)
+    except OIDCAuthenticationError as err:
+        logger.warning("OIDC authentication error: %s", str(err))
+        abort(401, str(err))
+    logger.info("User %s authenticated successfully via OIDC", user)
+    token = current_app.jwt.generate(
+        user=user, duration=current_app.settings.jwt.duration
+    )
+    return jsonify(
+        result="Authentication successful",
+        token=token,
+        login=user.login,
+        fullname=user.fullname,
+        groups=user.groups,
     )
 
 
@@ -369,6 +435,7 @@ def ui_config():
                 else f"http://localhost:{current_app.settings.service.port}"
             ),
             "AUTHENTICATION": current_app.settings.authentication.enabled,
+            "AUTHENTICATION_METHOD": current_app.settings.authentication.method,
             "RACKSDB_ROWS_LABELS": current_app.settings.ui.racksdb_rows_labels,
             "RACKSDB_RACKS_LABELS": current_app.settings.ui.racksdb_racks_labels,
             "VERSION": get_version(),

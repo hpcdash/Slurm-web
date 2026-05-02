@@ -26,6 +26,7 @@ except ModuleNotFoundError:
     from werkzeug import wsgi as dispatcher
 
 from . import SlurmwebWebApp, load_ldap_password_from_file
+from .oidc import OIDCAuthentifier
 from ..ui import prepare_ui_assets
 from ..views import SlurmwebAppRoute
 from ..views import gateway as views
@@ -110,6 +111,10 @@ class SlurmwebAppGateway(SlurmwebWebApp, RFLTokenizedWebApp):
     VIEWS = {
         SlurmwebAppRoute("/api/version", views.version),
         SlurmwebAppRoute("/api/login", views.login, methods=["POST"]),
+        SlurmwebAppRoute("/api/login/oidc", views.login_oidc),
+        SlurmwebAppRoute(
+            "/api/login/oidc/callback", views.login_oidc_callback, methods=["POST"]
+        ),
         SlurmwebAppRoute("/api/anonymous", views.anonymous),
         SlurmwebAppRoute("/api/messages/login", views.message_login),
         SlurmwebAppRoute("/api/clusters", views.clusters),
@@ -285,6 +290,18 @@ class SlurmwebAppGateway(SlurmwebWebApp, RFLTokenizedWebApp):
                     lookup_user_dn=self.settings.ldap.lookup_user_dn,
                     lookup_as_user=self.settings.ldap.lookup_as_user,
                 )
+            elif self.settings.authentication.method == "oidc":
+                self.authentifier = OIDCAuthentifier(
+                    provider_url=self.settings.oidc.provider_url,
+                    client_id=self.settings.oidc.client_id,
+                    client_secret=self.settings.oidc.client_secret,
+                    redirect_uri=self.settings.oidc.redirect_uri,
+                    scopes=self.settings.oidc.scopes,
+                    username_claim=self.settings.oidc.username_claim,
+                    fullname_claim=self.settings.oidc.fullname_claim,
+                    groups_claim=self.settings.oidc.groups_claim,
+                    cacert=self.settings.oidc.cacert,
+                )
             else:
                 raise SlurmwebConfigurationError(
                     "Unsupport authentication method "
@@ -292,6 +309,9 @@ class SlurmwebAppGateway(SlurmwebWebApp, RFLTokenizedWebApp):
                 )
         else:
             self.authentifier = None
+
+        # In-memory store for pending OIDC states: {state: issued_at_timestamp}
+        self._oidc_states = {}
 
         RFLTokenizedWebApp.__init__(
             self,

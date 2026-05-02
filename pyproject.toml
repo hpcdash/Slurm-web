@@ -39,6 +39,9 @@ agent = [
 gateway = [
     "markdown",
 ]
+oidc = [
+    "requests",
+]
 tests = [
     "coverage",
     "Jinja2",
