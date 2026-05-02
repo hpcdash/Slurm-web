@@ -128,8 +128,35 @@ authentication:
     type: str
     choices:
     - ldap
+    - oidc
     default: ldap
     doc: Authentification method
+
+oidc:
+  user_header:
+    type: str
+    default: X-Forwarded-User
+    doc: |
+      HTTP request header containing the authenticated user login provided by
+      the trusted reverse proxy after OpenID Connect authentication.
+  fullname_header:
+    type: str
+    default: X-Forwarded-Name
+    doc: |
+      HTTP request header containing the authenticated user display name
+      provided by the trusted reverse proxy after OpenID Connect
+      authentication. When the header is missing, the login is used as the
+      full name.
+  groups_header:
+    type: str
+    default: X-Forwarded-Groups
+    doc: |
+      HTTP request header containing the authenticated user groups provided by
+      the trusted reverse proxy after OpenID Connect authentication.
+  groups_separator:
+    type: str
+    default: ','
+    doc: Separator used between groups in the groups header.
 
 ldap:
   uri:

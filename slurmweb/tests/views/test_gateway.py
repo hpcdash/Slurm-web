@@ -122,11 +122,41 @@ class TestGatewayViews(TestGatewayBase):
             response.json,
             {
                 "API_SERVER": "http://localhost:5011",
+                "AUTH_METHOD": "ldap",
                 "AUTHENTICATION": False,
                 "RACKSDB_RACKS_LABELS": False,
                 "RACKSDB_ROWS_LABELS": False,
             },
         )
+
+    def test_oidc_login(self):
+        self.app.settings.authentication.enabled = True
+        self.app.settings.authentication.method = "oidc"
+        response = self.client.get(
+            "/api/oidc/login",
+            headers={
+                "X-Forwarded-User": "jdoe",
+                "X-Forwarded-Name": "John Doe",
+                "X-Forwarded-Groups": "scientists, admins",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["login"], "jdoe")
+        self.assertEqual(response.json["fullname"], "John Doe")
+        self.assertEqual(response.json["groups"], ["scientists", "admins"])
+        self.assertIn("token", response.json)
+
+    def test_oidc_login_missing_user_header(self):
+        self.app.settings.authentication.enabled = True
+        self.app.settings.authentication.method = "oidc"
+        response = self.client.get("/api/oidc/login")
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json["description"], "Missing OIDC user header")
+
+    def test_oidc_login_disabled(self):
+        response = self.client.get("/api/oidc/login")
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json["description"], "Unauthorized OIDC access")
 
     @mock.patch("slurmweb.views.gateway.get_version")
     def test_unexpected_generic_exception(self, mock_version):

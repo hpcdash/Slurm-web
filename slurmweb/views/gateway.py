@@ -13,7 +13,7 @@ import jinja2
 from flask import Response, current_app, jsonify, request, abort, render_template
 import aiohttp
 from rfl.web.tokens import check_jwt
-from rfl.authentication.user import AnonymousUser
+from rfl.authentication.user import AnonymousUser, AuthenticatedUser
 from rfl.authentication.errors import LDAPAuthenticationError
 from rfl.core.asyncio import asyncio_run
 
@@ -54,6 +54,12 @@ def login():
             idents["user"],
         )
         abort(500, "Unable to authenticate")
+    if current_app.settings.authentication.method != "ldap":
+        logger.warning(
+            "Password login attempt for unsupported authentication method %s",
+            current_app.settings.authentication.method,
+        )
+        abort(401, "Password login is not enabled")
     try:
         user = current_app.authentifier.login(
             user=idents["user"], password=idents["password"]
@@ -70,6 +76,46 @@ def login():
     )
     return jsonify(
         result="Authentication successful",
+        token=token,
+        fullname=user.fullname,
+        groups=user.groups,
+    )
+
+
+def oidc_login():
+    # Check OIDC authentication is enabled or fail with 401.
+    if (
+        not current_app.settings.authentication.enabled
+        or current_app.settings.authentication.method != "oidc"
+    ):
+        logger.warning("OIDC login attempt but OIDC authentication is disabled")
+        abort(401, "Unauthorized OIDC access")
+
+    login = request.headers.get(current_app.settings.oidc.user_header)
+    if login is None or login.strip() == "":
+        logger.warning(
+            "OIDC login attempt without %s header",
+            current_app.settings.oidc.user_header,
+        )
+        abort(401, "Missing OIDC user header")
+    login = login.strip()
+
+    fullname = request.headers.get(current_app.settings.oidc.fullname_header, login)
+    groups_header = request.headers.get(current_app.settings.oidc.groups_header, "")
+    groups = [
+        group.strip()
+        for group in groups_header.split(current_app.settings.oidc.groups_separator)
+        if group.strip()
+    ]
+
+    user = AuthenticatedUser(login=login, fullname=fullname, groups=groups)
+    logger.info("User %s authenticated successfully with OIDC", user)
+    token = current_app.jwt.generate(
+        user=user, duration=current_app.settings.jwt.duration
+    )
+    return jsonify(
+        result="Authentication successful",
+        login=user.login,
         token=token,
         fullname=user.fullname,
         groups=user.groups,
@@ -174,10 +220,10 @@ def clusters():
 
 @check_jwt
 def users():
-    # If authentication is disabled, the list of users cannot be retrieved. Respond with
-    # HTTP/501 (not implemented) with a descriptive JSON error.
+    # The list of users can only be retrieved from LDAP. Respond with HTTP/501
+    # (not implemented) with a descriptive JSON error for other methods.
     if current_app.authentifier is None:
-        err = "Unable to retrieve users when authentication is disabled"
+        err = "Unable to retrieve users without LDAP authentication"
         logger.warning(err)
         abort(501, err)
     return jsonify(
@@ -334,6 +380,7 @@ def ui_config():
                 else f"http://localhost:{current_app.settings.service.port}"
             ),
             "AUTHENTICATION": current_app.settings.authentication.enabled,
+            "AUTH_METHOD": current_app.settings.authentication.method,
             "RACKSDB_ROWS_LABELS": current_app.settings.ui.racksdb_rows_labels,
             "RACKSDB_RACKS_LABELS": current_app.settings.ui.racksdb_racks_labels,
         }

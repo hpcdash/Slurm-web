@@ -89,6 +89,7 @@ class SlurmwebAppGateway(SlurmwebWebApp, RFLTokenizedWebApp):
     VIEWS = {
         SlurmwebAppRoute("/api/version", views.version),
         SlurmwebAppRoute("/api/login", views.login, methods=["POST"]),
+        SlurmwebAppRoute("/api/oidc/login", views.oidc_login),
         SlurmwebAppRoute("/api/anonymous", views.anonymous),
         SlurmwebAppRoute("/api/messages/login", views.message_login),
         SlurmwebAppRoute("/api/clusters", views.clusters),
@@ -191,9 +192,11 @@ class SlurmwebAppGateway(SlurmwebWebApp, RFLTokenizedWebApp):
                     restricted_groups=self.settings.ldap.restricted_groups,
                     lookup_user_dn=self.settings.ldap.lookup_user_dn,
                 )
+            elif self.settings.authentication.method == "oidc":
+                self.authentifier = None
             else:
                 raise SlurmwebConfigurationError(
-                    "Unsupport authentication method "
+                    "Unsupported authentication method "
                     f"{self.settings.authentication.method}"
                 )
         else:
