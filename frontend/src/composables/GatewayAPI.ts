@@ -781,6 +781,18 @@ export function useGatewayAPI() {
     }
   }
 
+  async function oidcLogin(): Promise<GatewayLoginResponse> {
+    try {
+      return (await restAPI.get('/oidc/login', false)) as GatewayLoginResponse
+    } catch (error) {
+      /* Translate 401 APIServerError into AuthenticationError */
+      if (error instanceof APIServerError && error.status == 401) {
+        throw new AuthenticationError(error.message)
+      }
+      throw error
+    }
+  }
+
   async function anonymousLogin(): Promise<GatewayAnonymousLoginResponse> {
     try {
       return (await restAPI.get('/anonymous', false)) as GatewayAnonymousLoginResponse
@@ -968,6 +980,7 @@ export function useGatewayAPI() {
 
   return {
     login,
+    oidcLogin,
     anonymousLogin,
     message_login,
     clusters,

@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest'
-import { shallowMount } from '@vue/test-utils'
+import { flushPromises, shallowMount } from '@vue/test-utils'
 import LoginView from '@/views/LoginView.vue'
 import { init_plugins } from '../lib/common'
 import { useAuthStore } from '@/stores/auth'
@@ -8,7 +8,8 @@ import { AuthenticationError } from '@/composables/HTTPErrors'
 import LoginServiceMessage from '@/components/login/LoginServiceMessage.vue'
 
 const mockGatewayAPI = {
-  login: vi.fn()
+  login: vi.fn(),
+  oidcLogin: vi.fn()
 }
 
 vi.mock('@/composables/GatewayAPI', () => ({
@@ -19,6 +20,7 @@ let router
 
 describe('LoginView.vue', () => {
   beforeEach(() => {
+    vi.clearAllMocks()
     router = init_plugins()
   })
   test('should display login form', () => {
@@ -108,5 +110,27 @@ describe('LoginView.vue', () => {
     expect(wrapper.get('button').classes('animate-horizontal-shake')).toBe(true)
     // Check not redirected on clusters list but stayed on login page.
     expect(router.push).toHaveBeenCalledTimes(0)
+  })
+  test('successful OIDC login submission', async () => {
+    router = init_plugins('oidc')
+    mockGatewayAPI.oidcLogin.mockReturnValueOnce(
+      Promise.resolve({
+        login: 'jdoe',
+        fullname: 'John Doe',
+        token: 'SECRET-TOKEN',
+        groups: ['scientists']
+      })
+    )
+    const wrapper = shallowMount(LoginView, {})
+    await flushPromises()
+    expect(mockGatewayAPI.oidcLogin).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('input#user').exists()).toBe(false)
+    expect(wrapper.find('input#password').exists()).toBe(false)
+    const authStore = useAuthStore()
+    expect(authStore.login).toHaveBeenCalled()
+    expect(authStore.username).toBe('jdoe')
+    expect(authStore.token).toBe('SECRET-TOKEN')
+    expect(authStore.groups).toStrictEqual(['scientists'])
+    authStore.logout()
   })
 })
