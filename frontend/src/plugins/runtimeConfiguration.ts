@@ -12,6 +12,7 @@ import { inject } from 'vue'
 export interface RuntimeConfiguration {
   api_server: string
   authentication: boolean
+  auth_method: string
   racksdb_rows_labels: boolean
   racksdb_racks_labels: boolean
   version: string
@@ -40,6 +41,7 @@ export const initRuntimeConfiguration = async (): Promise<RuntimeConfiguration> 
   return {
     api_server: value.API_SERVER,
     authentication: value.AUTHENTICATION,
+    auth_method: value.AUTH_METHOD || 'ldap',
     racksdb_rows_labels: value.RACKSDB_ROWS_LABELS,
     racksdb_racks_labels: value.RACKSDB_RACKS_LABELS,
     version: value.VERSION

@@ -48,9 +48,20 @@ enabled=no
 {% if ldap %}
 [authentication]
 enabled=yes
+{% if authentication_method is defined %}method={{ authentication_method }}{% endif %}
 
 [ldap]
 uri=ldap://localhost
+{% endif %}
+{% if oidc %}
+[authentication]
+enabled=yes
+method=oidc
+
+[oidc]
+user_header=X-Forwarded-User
+fullname_header=X-Forwarded-Name
+groups_header=X-Forwarded-Groups
 {% endif %}
 """
 

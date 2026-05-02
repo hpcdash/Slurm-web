@@ -52,6 +52,7 @@ vi.mock('@/plugins/runtimeConfiguration', () => ({
   useRuntimeConfiguration: () => ({
     api_server: 'http://localhost',
     authentication: true,
+    auth_method: 'ldap',
     racksdb_rows_labels: true,
     racksdb_racks_labels: true,
     version: 'test'

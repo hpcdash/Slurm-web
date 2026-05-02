@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach, vi } from 'vitest'
-import { shallowMount, mount } from '@vue/test-utils'
+import { flushPromises, shallowMount, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import LoginView from '@/views/LoginView.vue'
 import { init_plugins } from '../lib/common'
@@ -10,7 +10,8 @@ import LoginServiceMessage from '@/components/login/LoginServiceMessage.vue'
 import InfoAlert from '@/components/InfoAlert.vue'
 
 const mockGatewayAPI = {
-  login: vi.fn()
+  login: vi.fn(),
+  oidcLogin: vi.fn()
 }
 
 vi.mock('@/composables/GatewayAPI', () => ({
@@ -21,6 +22,7 @@ let router
 
 describe('LoginView.vue', () => {
   beforeEach(() => {
+    vi.clearAllMocks()
     router = init_plugins()
   })
   test('should display login form', () => {
@@ -125,5 +127,27 @@ describe('LoginView.vue', () => {
     expect(infoAlert.text()).toBe('Please log in to access the requested page.')
     // Clean up
     authStore.returnUrl = null
+  })
+  test('successful oidc login submission', async () => {
+    mockGatewayAPI.oidcLogin.mockReturnValueOnce(
+      Promise.resolve({
+        login: 'jdoe',
+        fullname: 'John Doe',
+        token: 'SECRET-TOKEN',
+        groups: ['scientists']
+      })
+    )
+    router = init_plugins('oidc')
+    shallowMount(LoginView, {})
+    await flushPromises()
+
+    const authStore = useAuthStore()
+    expect(mockGatewayAPI.oidcLogin).toHaveBeenCalled()
+    expect(authStore.login).toHaveBeenCalled()
+    expect(authStore.username).toBe('jdoe')
+    expect(authStore.token).toBe('SECRET-TOKEN')
+    expect(authStore.groups).toStrictEqual(['scientists'])
+    expect(router.push).toHaveBeenCalledWith({ name: 'clusters' })
+    authStore.logout()
   })
 })

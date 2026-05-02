@@ -24,6 +24,32 @@ class TestGatewayViews(TestGatewayBase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.text, f"Slurm-web gateway v{get_version()}\n")
 
+    def test_oidc_login(self):
+        self.setup_app(use_token=False, conf_overrides={"oidc": True})
+
+        response = self.client.get(
+            "/api/oidc/login",
+            headers={
+                "X-Forwarded-User": "jdoe",
+                "X-Forwarded-Name": "John Doe",
+                "X-Forwarded-Groups": "admins, users",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["login"], "jdoe")
+        self.assertEqual(response.json["fullname"], "John Doe")
+        self.assertEqual(response.json["groups"], ["admins", "users"])
+        self.assertIn("token", response.json)
+
+    def test_oidc_login_missing_user_header(self):
+        self.setup_app(use_token=False, conf_overrides={"oidc": True})
+
+        response = self.client.get("/api/oidc/login")
+
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json["description"], "Missing OIDC user header")
+
     def test_message(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             # copy templates from vendor path
