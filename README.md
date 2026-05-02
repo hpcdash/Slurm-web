@@ -36,6 +36,7 @@ Many features in a reactive & responsive web UI:
 * Intuitive visualization of QOS and advanced reservations
 * Multi-clusters support
 * LDAP authentication (including Active Directory support)
+* OpenID Connect SSO through Open OnDemand or another trusted reverse proxy
 * Advanced RBAC permissions management
 * Transparent caching
 * Integration with Prometheus to collect and chart timeseries metrics of Slurm
@@ -55,6 +56,64 @@ upgrade.
 The [full documentation](https://docs.rackslab.io/slurm-web/) of Slurm-web is
 available online with software architecture details, installation guide,
 configuration references, troubleshooting guide, etc.
+
+## OpenID Connect SSO
+
+Slurm-web can integrate with OpenID Connect SSO by trusting identity headers set
+by a reverse proxy that has already authenticated the browser. This fits
+Open OnDemand deployments using `mod_auth_openidc`: Open OnDemand and Apache
+perform the OIDC flow with Dex, then Slurm-web exchanges the forwarded user
+identity for its normal internal JWT.
+
+Minimal Slurm-web gateway configuration:
+
+```ini
+[authentication]
+enabled=yes
+method=oidc
+
+[oidc]
+user_header=X-Forwarded-User
+fullname_header=X-Forwarded-Name
+groups_header=X-Forwarded-Groups
+groups_separator=,
+```
+
+Example Dex static client:
+
+```yaml
+staticClients:
+  - id: openondemand
+    name: Open OnDemand
+    secret: CHANGE_ME
+    redirectURIs:
+      - https://ondemand.example.org/oidc
+```
+
+Example Open OnDemand Apache OIDC headers for Slurm-web:
+
+```apache
+OIDCProviderMetadataURL https://dex.example.org/.well-known/openid-configuration
+OIDCClientID openondemand
+OIDCClientSecret CHANGE_ME
+OIDCRedirectURI https://ondemand.example.org/oidc
+OIDCScope "openid profile email groups"
+OIDCRemoteUserClaim preferred_username
+OIDCPassClaimsAs headers
+
+<Location /slurm-web>
+  AuthType openid-connect
+  Require valid-user
+  RequestHeader set X-Forwarded-User "%{REMOTE_USER}s"
+  RequestHeader set X-Forwarded-Name "%{OIDC_CLAIM_name}e"
+  RequestHeader set X-Forwarded-Groups "%{OIDC_CLAIM_groups}e"
+  ProxyPass http://127.0.0.1:5011/slurm-web
+  ProxyPassReverse http://127.0.0.1:5011/slurm-web
+</Location>
+```
+
+Keep the Slurm-web gateway reachable only from the trusted Open OnDemand/Apache
+proxy when `method=oidc`, because these headers are the authentication boundary.
 
 ## Status
 
