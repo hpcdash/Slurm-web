@@ -146,6 +146,7 @@ authentication:
     type: str
     choices:
     - ldap
+    - oidc
     default: ldap
     doc: Authentification method
 
@@ -285,3 +286,57 @@ jwt:
     default: slurm-web
     doc: |
       Audience defined in generated JWT and expected in JWT provided by clients
+
+oidc:
+  provider_url:
+    type: uri
+    doc: |
+      Base URL of the OpenID Connect provider. Slurm-web appends
+      `/.well-known/openid-configuration` to this URL to discover provider
+      endpoints automatically.
+    ex: https://dex.example.com
+  client_id:
+    type: str
+    doc: OIDC client ID registered with the provider
+    ex: slurm-web
+  client_secret:
+    type: password
+    doc: OIDC client secret registered with the provider
+    ex: SECR3T
+  redirect_uri:
+    type: uri
+    doc: |
+      Redirect URI sent in the authorization request. Must match one of the
+      redirect URIs registered with the OIDC provider. The frontend serves the
+      callback handler at the `/oidc/callback` path.
+    ex: https://dashboard.example.com/oidc/callback
+  scopes:
+    type: list
+    content: str
+    default:
+    - openid
+    - profile
+    - email
+    - groups
+    doc: List of OIDC scopes to request from the provider
+  username_claim:
+    type: str
+    default: sub
+    doc: |
+      Claim in the userinfo response to use as the Slurm-web username
+  fullname_claim:
+    type: str
+    default: name
+    doc: |
+      Claim in the userinfo response to use as the user full name
+  groups_claim:
+    type: str
+    default: groups
+    doc: |
+      Claim in the userinfo response to use as the list of user groups
+  cacert:
+    type: path
+    doc: |
+      Path to CA certificate used to validate the OIDC provider TLS certificate.
+      When not defined, system CA certificates are used.
+    ex: /path/to/certificate.pem

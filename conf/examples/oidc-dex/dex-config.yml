@@ -1,0 +1,65 @@
+# Dex identity provider configuration example for Slurm-web OIDC integration.
+#
+# This file is a minimal Dex configuration that enables Slurm-web to
+# authenticate users via OpenID Connect.  Dex acts as a federated identity
+# broker: it can delegate authentication to an upstream provider (LDAP, GitHub,
+# SAML, …) and present a standard OIDC interface to Slurm-web.
+#
+# Reference: https://dexidp.io/docs/
+
+issuer: https://dex.example.com
+
+storage:
+  type: sqlite3
+  config:
+    file: /var/lib/dex/dex.db
+
+web:
+  http: 0.0.0.0:5556
+
+# OAuth2 client registered for Slurm-web.
+# The redirectURI must match the `oidc.redirect_uri` value in gateway.ini and
+# must be an allowed origin on the Dex server.
+staticClients:
+  - id: slurm-web
+    name: Slurm-web
+    secret: CHANGE_ME_CLIENT_SECRET
+    redirectURIs:
+      - https://dashboard.example.com/oidc/callback
+
+# Example upstream connector: authenticate against an LDAP directory.
+# Replace with GitHub, SAML, or another connector as needed.
+connectors:
+  - type: ldap
+    id: ldap
+    name: LDAP
+    config:
+      host: ldap.example.com:636
+      rootCA: /etc/dex/ldap-ca.crt
+      bindDN: cn=dex,ou=services,dc=example,dc=com
+      bindPW: CHANGE_ME_BIND_PASSWORD
+      userSearch:
+        baseDN: ou=people,dc=example,dc=com
+        filter: "(objectClass=posixAccount)"
+        username: uid
+        idAttr: uid
+        emailAttr: mail
+        nameAttr: cn
+      groupSearch:
+        baseDN: ou=groups,dc=example,dc=com
+        filter: "(objectClass=posixGroup)"
+        userMatchers:
+          - userAttr: dn
+            groupAttr: member
+        nameAttr: cn
+
+# Include the `groups` claim in the ID token so Slurm-web can map group
+# memberships to RBAC roles on each agent.
+oauth2:
+  responseTypes:
+    - code
+  skipApprovalScreen: true
+
+# Expose group membership in the userinfo endpoint.
+# Dex returns groups as a list under the `groups` claim by default when the
+# `groups` scope is requested.
